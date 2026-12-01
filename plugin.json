@@ -1,0 +1,13 @@
+{
+  "name": "context-bar",
+  "displayName": "Side Bar",
+  "version": "1.1.0",
+  "description": "Side Bar HUD with live context window bar, draggable auto-compact threshold, token breakdown, and active MCP/tool telemetry.",
+  "author": {
+    "name": "M. Hassan Tariq",
+    "url": "https://github.com/Hassan-76"
+  },
+  "repository": "https://github.com/Hassan-76/antigravity-side-bar",
+  "category": "Developer Tools",
+  "keywords": ["sidebar", "context", "tokens", "compact", "mcp", "telemetry"]
+}

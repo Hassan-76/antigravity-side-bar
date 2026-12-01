@@ -1,0 +1,18 @@
+{
+  "command": "node",
+  "args": ["main.mjs"],
+  "restart_policy": "always",
+  "display_name": "Side Bar",
+  "description": "Live context window bar with draggable auto-compact slider, token breakdown, and active MCP/tool telemetry.",
+  "has_web_ui": true,
+  "ui_config": {
+    "display_name": "Side Bar",
+    "views": [
+      {
+        "title": "Side Bar",
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE"
+      }
+    ]
+  }
+}

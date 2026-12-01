@@ -1,0 +1,6 @@
+{
+  "name": "context-bar",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Antigravity Desktop App live context bar, auto-compact monitor, and MCP telemetry sidecar"
+}

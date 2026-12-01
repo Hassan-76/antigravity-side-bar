@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Side Bar</title>
+  <script src="/preload.js"></script>
+  <link rel="stylesheet" href="/styles.css?v=11" />
+</head>
+<body>
+  <main class="wrap">
+    <div id="err-banner" class="err-banner hidden"></div>
+
+    <header class="top-bar">
+      <div class="title-row">
+        <select id="conv-select" aria-label="Conversation">
+          <option value="">Loading chats…</option>
+        </select>
+        <button
+          type="button"
+          id="jump-btn"
+          class="jump-btn"
+          title="Jump to selected chat"
+          disabled
+        >↗ Jump</button>
+      </div>
+      <div class="sub-row">
+        <div class="pill-group">
+          <span class="model-pill" id="model-name">Connecting…</span>
+          <span class="badge" id="run-badge">IDLE</span>
+          <span class="project-pill hidden" id="project-pill"></span>
+        </div>
+      </div>
+    </header>
+
+    <section class="card hero-card">
+      <div class="context-head">
+        <div class="title-stack">
+          <span class="section-label">Context Window</span>
+          <span class="tokens-ratio" id="tokens-ratio">0 / 1.05M tokens</span>
+        </div>
+        <div class="pct-group">
+          <span class="pct" id="pct-value">0.0%</span>
+        </div>
+      </div>
+
+      <div class="bar-track" id="bar-track" aria-label="Context window usage">
+        <div class="bar-fill" id="bar-fill" style="width: 0%"></div>
+        <div
+          class="bar-threshold"
+          id="bar-threshold"
+          role="slider"
+          tabindex="0"
+          aria-label="Auto-compact threshold"
+          aria-valuemin="50"
+          aria-valuemax="95"
+          aria-valuenow="72"
+          style="left: 72%"
+          title="Drag to set auto-compact threshold (50%–95%)"
+        >
+          <span class="threshold-line"></span>
+          <span class="threshold-tag" id="threshold-tag">72%</span>
+        </div>
+      </div>
+
+      <div class="context-foot">
+        <span class="subtle-text" id="remaining-text">100.0% free</span>
+        <button
+          type="button"
+          id="threshold-pill"
+          class="threshold-pill"
+          title="Click to toggle auto-compact ON/OFF; drag white line to adjust %"
+        >Auto-compact @ 72%</button>
+      </div>
+      <div id="compact-history" class="compact-history hidden"></div>
+    </section>
+
+    <section class="card plan-card" id="plan-card">
+      <div class="plan-head">
+        <div class="title-stack">
+          <div class="plan-title-row">
+            <span class="section-label">Project Progress</span>
+            <button
+              type="button"
+              id="plan-source-btn"
+              class="source-pill hidden"
+              title="Click to switch plan source or open file"
+            ></button>
+          </div>
+          <span class="plan-name" id="plan-name">No active plan</span>
+        </div>
+        <div class="plan-metrics">
+          <span class="plan-pct" id="plan-pct">—</span>
+          <span class="plan-count" id="plan-count">0/0</span>
+        </div>
+      </div>
+
+      <div class="plan-track" id="plan-track">
+        <div class="plan-fill" id="plan-fill" style="width: 0%"></div>
+      </div>
+
+      <ul id="plan-steps" class="plan-steps">
+        <li class="subtle-text">Make a plan first (`/plan`, `PLAN.md`, or `task.md`) to track progress here.</li>
+      </ul>
+    </section>
+
+    <section class="stats-grid">
+      <div class="stat">
+        <span class="stat-label">Fresh Input</span>
+        <span class="stat-val" id="stat-fresh">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Cached Read</span>
+        <span class="stat-val accent" id="stat-cached">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Output</span>
+        <span class="stat-val" id="stat-output">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Cache Hit</span>
+        <span class="stat-val ok" id="stat-hit">0%</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Turns</span>
+        <span class="stat-val" id="stat-turns">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Steps</span>
+        <span class="stat-val" id="stat-steps">0</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <span class="section-label">Active MCPs in Chat</span>
+        <span class="count-pill" id="mcp-used-count">0 used</span>
+      </div>
+      <div id="mcp-used-list" class="chip-list">
+        <span class="subtle-text">No MCP calls in this chat yet</span>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="section-head">
+        <span class="section-label">Loaded MCP Servers</span>
+        <span class="count-pill" id="mcp-loaded-count">0 ready</span>
+      </div>
+      <div id="mcp-loaded-list" class="chip-list"></div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <span class="section-label">Recent Tool Activity</span>
+        <span class="subtle-text" id="tools-summary"></span>
+      </div>
+      <ul id="recent-tools" class="tool-list"></ul>
+    </section>
+  </main>
+
+  <script defer src="/app.js?v=11"></script>
+</body>
+</html>

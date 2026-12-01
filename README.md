@@ -2,6 +2,8 @@
 
 A lightweight, zero-dependency auxiliary sidecar HUD for **Google Antigravity Desktop App** that gives you live visibility into your context window, automatic `/compact` management, project plan progress, and MCP/tool telemetry.
 
+![Antigravity Side Bar Preview](assets/sidebar-preview.png)
+
 ## Features
 
 - **Live Context Window Meter:** Shows current context occupancy (`used %`, exact token ratio, and `% free`) parsed from `transcript.jsonl`, including immediate post-compaction feedback when `CHECKPOINT` entries land.

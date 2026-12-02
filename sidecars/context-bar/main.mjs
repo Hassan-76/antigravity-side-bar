@@ -31,10 +31,12 @@ const STATIC_FILES = {
 };
 
 const WORKSPACE_PLAN_CANDIDATES = [
+  'MILESTONES.md',
   'PLAN.md',
   'TASK.md',
   'TODO.md',
   'ROADMAP.md',
+  join('.agents', 'milestones.md'),
   join('.agents', 'plan.md'),
   join('.agents', 'task.md'),
   join('docs', 'plan.md'),
@@ -170,6 +172,7 @@ function parseTranscript(convId) {
   let currentFocus = '';
   let latestSteps = null;
   let latestStepsAt = null;
+  const stepMilestones = [];
   const toolCounts = new Map();
   const mcpServerUsage = new Map();
   const recentTools = [];
@@ -241,11 +244,35 @@ function parseTranscript(convId) {
           if (name === 'update_steps' && tc?.args?.steps) {
             const parsedSteps = parseStepsArg(tc.args.steps);
             if (parsedSteps && parsedSteps.length > 0) {
-              latestSteps = parsedSteps.map((s) => ({
+              const normalized = parsedSteps.map((s) => ({
                 title: String(s?.title || ''),
                 status: String(s?.status || 'pending'),
               }));
+              latestSteps = normalized;
               latestStepsAt = entry.created_at ? Date.parse(entry.created_at) : st.mtimeMs;
+
+              const prev = stepMilestones[stepMilestones.length - 1];
+              const prevTitles = prev ? new Set(prev.items.map((x) => x.title.toLowerCase())) : null;
+              let overlap = 0;
+              if (prevTitles) {
+                for (const s of normalized) {
+                  if (prevTitles.has(s.title.toLowerCase())) overlap++;
+                }
+              }
+              const sameBatch = prev && normalized.length > 0 && overlap >= Math.ceil(Math.min(prev.items.length, normalized.length) * 0.5);
+              if (sameBatch) {
+                prev.items = normalized;
+                prev.at = latestStepsAt;
+              } else {
+                const idx = stepMilestones.length + 1;
+                const focusNote = currentFocus ? `: ${currentFocus}` : '';
+                stepMilestones.push({
+                  id: `step-ms-${idx}`,
+                  title: `Milestone ${idx}${focusNote}`,
+                  items: normalized,
+                  at: latestStepsAt,
+                });
+              }
             }
           }
 
@@ -330,6 +357,7 @@ function parseTranscript(convId) {
     currentFocus,
     latestSteps,
     latestStepsAt,
+    stepMilestones,
     mcpUsed: Array.from(mcpServerUsage.values())
       .map((m) => ({ ...m, tools: Array.from(m.tools) }))
       .sort((a, b) => b.calls - a.calls),
@@ -378,7 +406,9 @@ function parseMarkdownChecklist(filePath, sourceLabel, kind) {
 
   let title = '';
   let inFence = false;
+  let currentSection = '';
   const items = [];
+  const sectionGroups = new Map();
 
   for (const line of raw.split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -388,9 +418,16 @@ function parseMarkdownChecklist(filePath, sourceLabel, kind) {
     }
     if (inFence) continue;
 
-    if (!title) {
-      const h = /^#\s+(.+)$/.exec(trimmed);
-      if (h) title = h[1].trim();
+    const h1 = /^#\s+(.+)$/.exec(trimmed);
+    if (h1) {
+      if (!title) title = h1[1].trim();
+      continue;
+    }
+
+    const subH = /^#{2,3}\s+(.+)$/.exec(trimmed);
+    if (subH) {
+      currentSection = subH[1].trim();
+      continue;
     }
 
     const m = /^[-*+]\s+\[([ xX/~-])\]\s+(.+)$/.exec(trimmed);
@@ -400,11 +437,30 @@ function parseMarkdownChecklist(filePath, sourceLabel, kind) {
       if (mark === 'x') status = 'done';
       else if (mark === '/') status = 'in_progress';
       else if (mark === '~' || mark === '-') status = 'skipped';
-      items.push({ title: m[2].trim(), status });
+      const item = { title: m[2].trim(), status };
+      items.push(item);
+
+      const secKey = currentSection || 'Checklist';
+      if (!sectionGroups.has(secKey)) sectionGroups.set(secKey, []);
+      sectionGroups.get(secKey).push(item);
     }
   }
 
   if (items.length === 0) return null;
+
+  const milestones = Array.from(sectionGroups.entries()).map(([secTitle, secItems], idx) => {
+    const summary = summarizePlanItems(secItems, {
+      id: `${kind}:${filePath}:ms:${idx}`,
+      index: idx,
+      title: secTitle,
+    });
+    const status = summary.doneCount >= Math.max(1, summary.totalCount - secItems.filter((x) => x.status === 'skipped').length)
+      ? 'done'
+      : summary.inProgressCount > 0 || summary.doneCount > 0
+        ? 'in_progress'
+        : 'pending';
+    return { ...summary, status };
+  });
 
   return summarizePlanItems(items, {
     id: `${kind}:${filePath}`,
@@ -413,6 +469,7 @@ function parseMarkdownChecklist(filePath, sourceLabel, kind) {
     sourceLabel,
     filePath,
     mtimeMs: st.mtimeMs,
+    milestones: milestones.length > 0 ? milestones : null,
   });
 }
 
@@ -445,6 +502,20 @@ function discoverProjectPlan(convId, folderPaths, metrics) {
   }
 
   if (metrics?.latestSteps && metrics.latestSteps.length > 0) {
+    const liveMilestones = (metrics.stepMilestones || []).map((ms, idx) => {
+      const summary = summarizePlanItems(ms.items, {
+        id: ms.id,
+        index: idx,
+        title: ms.title,
+      });
+      const nonSkipped = Math.max(1, summary.totalCount - ms.items.filter((x) => x.status === 'skipped').length);
+      const status = summary.doneCount >= nonSkipped
+        ? 'done'
+        : summary.inProgressCount > 0 || summary.doneCount > 0
+          ? 'in_progress'
+          : 'pending';
+      return { ...summary, status };
+    });
     sources.push(
       summarizePlanItems(metrics.latestSteps, {
         id: 'steps:live',
@@ -453,6 +524,7 @@ function discoverProjectPlan(convId, folderPaths, metrics) {
         sourceLabel: 'Live Steps',
         filePath: null,
         mtimeMs: metrics.latestStepsAt || metrics.mtimeMs || 0,
+        milestones: liveMilestones.length > 0 ? liveMilestones : null,
       })
     );
   }

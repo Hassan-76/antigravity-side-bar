@@ -18,6 +18,10 @@
     thresholdPill: $('threshold-pill'),
     compactHistory: $('compact-history'),
     planSourceBtn: $('plan-source-btn'),
+    msNav: $('milestone-nav'),
+    msPrev: $('ms-prev'),
+    msNext: $('ms-next'),
+    msIndicator: $('ms-indicator'),
     planName: $('plan-name'),
     planPct: $('plan-pct'),
     planCount: $('plan-count'),
@@ -50,6 +54,8 @@
   let workspaceUris = [];
   let selectedPlanSourceId = '';
   let lastPlanSources = [];
+  let selectedMilestoneIdx = null;
+  let lastRenderedPlan = null;
   let pendingJumpReset = false;
   let sawPaneHideSinceJump = false;
   let jumpFallbackTimer = null;
@@ -131,14 +137,25 @@
       : 'Already viewing this conversation';
   }
 
+  function getActiveMilestoneIndex(milestones) {
+    const inProg = milestones.findIndex((m) => m.status === 'in_progress');
+    if (inProg >= 0) return inProg;
+    const notDone = milestones.findIndex((m) => m.status !== 'done');
+    if (notDone >= 0) return notDone;
+    return Math.max(0, milestones.length - 1);
+  }
+
   function renderPlan(planData) {
     const sources = planData?.sources || [];
     lastPlanSources = sources;
 
     let plan = sources.find((s) => s.id === selectedPlanSourceId) || planData?.activePlan || null;
+    lastRenderedPlan = plan;
     if (!plan) {
       selectedPlanSourceId = '';
+      selectedMilestoneIdx = null;
       els.planSourceBtn.classList.add('hidden');
+      els.msNav.classList.add('hidden');
       els.planName.textContent = 'No active plan';
       els.planPct.textContent = '—';
       els.planCount.textContent = '0/0';
@@ -157,10 +174,32 @@
         ? `Click to cycle plan source (${sources.length} available)`
         : plan.filePath || plan.sourceLabel;
 
-    els.planName.textContent = plan.title;
-    els.planPct.textContent = `${plan.pct}%`;
-    els.planCount.textContent = `${plan.doneCount}/${plan.totalCount}`;
-    els.planFill.style.width = `${plan.pct}%`;
+    const milestones = Array.isArray(plan.milestones) && plan.milestones.length > 0 ? plan.milestones : null;
+    let display = plan;
+    if (milestones) {
+      const idx = selectedMilestoneIdx !== null
+        ? Math.max(0, Math.min(selectedMilestoneIdx, milestones.length - 1))
+        : getActiveMilestoneIndex(milestones);
+      display = milestones[idx];
+      if (milestones.length > 1) {
+        els.msNav.classList.remove('hidden');
+        els.msIndicator.textContent = `M${idx + 1}/${milestones.length}`;
+        els.msPrev.disabled = idx <= 0;
+        els.msNext.disabled = idx >= milestones.length - 1;
+      } else {
+        els.msNav.classList.add('hidden');
+      }
+    } else {
+      els.msNav.classList.add('hidden');
+    }
+
+    els.planName.textContent = display.title || plan.title;
+    els.planName.title = milestones && milestones.length > 1
+      ? `${display.title} (Overall: ${plan.doneCount}/${plan.totalCount}, ${plan.pct}%)`
+      : (display.title || plan.title);
+    els.planPct.textContent = `${display.pct}%`;
+    els.planCount.textContent = `${display.doneCount}/${display.totalCount}`;
+    els.planFill.style.width = `${display.pct}%`;
 
     const iconFor = {
       done: '✓',
@@ -170,7 +209,7 @@
       failed: '!',
     };
 
-    els.planSteps.innerHTML = (plan.items || [])
+    els.planSteps.innerHTML = (display.items || [])
       .map((item) => {
         const st = item.status || 'pending';
         return `<li class="plan-step ${escapeHtml(st)}">
@@ -331,6 +370,7 @@
     if (!hostConvId || selectedConvId === hostConvId) return;
     selectedConvId = hostConvId;
     selectedPlanSourceId = '';
+    selectedMilestoneIdx = null;
     refresh();
   }
 
@@ -444,6 +484,7 @@
     clearJumpResetWatchers();
     selectedConvId = els.convSelect.value;
     selectedPlanSourceId = '';
+    selectedMilestoneIdx = null;
     refresh();
   });
 
@@ -503,6 +544,7 @@
       const idx = lastPlanSources.findIndex((s) => s.id === selectedPlanSourceId);
       const next = lastPlanSources[(idx + 1) % lastPlanSources.length];
       selectedPlanSourceId = next.id;
+      selectedMilestoneIdx = null;
       renderPlan({ activePlan: next, sources: lastPlanSources });
       return;
     }
@@ -512,6 +554,19 @@
       window.sidecar.ui.toggleAuxPane({ tabType: 'fileView', uri });
     }
   });
+
+  const stepMilestone = (delta) => {
+    const milestones = lastRenderedPlan?.milestones;
+    if (!Array.isArray(milestones) || milestones.length <= 1) return;
+    const cur = selectedMilestoneIdx !== null
+      ? Math.max(0, Math.min(selectedMilestoneIdx, milestones.length - 1))
+      : getActiveMilestoneIndex(milestones);
+    selectedMilestoneIdx = Math.max(0, Math.min(milestones.length - 1, cur + delta));
+    renderPlan({ activePlan: lastRenderedPlan, sources: lastPlanSources });
+  };
+
+  els.msPrev.addEventListener('click', () => stepMilestone(-1));
+  els.msNext.addEventListener('click', () => stepMilestone(1));
 
   if (window.sidecar?.onWorkspaceChange) {
     window.sidecar.onWorkspaceChange((uris) => {

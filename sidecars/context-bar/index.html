@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Side Bar</title>
   <script src="/preload.js"></script>
-  <link rel="stylesheet" href="/styles.css?v=11" />
+  <link rel="stylesheet" href="/styles.css?v=12" />
 </head>
 <body>
   <main class="wrap">
@@ -86,6 +86,11 @@
               class="source-pill hidden"
               title="Click to switch plan source or open file"
             ></button>
+            <div class="milestone-nav hidden" id="milestone-nav">
+              <button type="button" id="ms-prev" class="ms-btn" title="Previous milestone" aria-label="Previous milestone">&lt;</button>
+              <span id="ms-indicator" class="ms-indicator">1/1</span>
+              <button type="button" id="ms-next" class="ms-btn" title="Next milestone" aria-label="Next milestone">&gt;</button>
+            </div>
           </div>
           <span class="plan-name" id="plan-name">No active plan</span>
         </div>
@@ -158,6 +163,6 @@
     </section>
   </main>
 
-  <script defer src="/app.js?v=11"></script>
+  <script defer src="/app.js?v=12"></script>
 </body>
 </html>

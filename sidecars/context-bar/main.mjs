@@ -446,7 +446,9 @@ function parseMarkdownChecklist(filePath, sourceLabel, kind) {
     }
   }
 
-  if (items.length === 0) return null;
+  if (items.length === 0) {
+    return parseMilestoneRoadmap(raw, filePath, sourceLabel, kind, title, st.mtimeMs);
+  }
 
   const milestones = Array.from(sectionGroups.entries()).map(([secTitle, secItems], idx) => {
     const summary = summarizePlanItems(secItems, {
@@ -473,18 +475,147 @@ function parseMarkdownChecklist(filePath, sourceLabel, kind) {
   });
 }
 
+function parseMilestoneRoadmap(raw, filePath, sourceLabel, kind, docTitle, mtimeMs) {
+  const milestones = [];
+  let current = null;
+  let inFence = false;
+
+  const stripMd = (s) => String(s || '').replace(/\*\*/g, '').replace(/`/g, '').trim();
+  const detectStatus = (text) => {
+    const t = text.toLowerCase();
+    if (/\((?:complete|completed|done|passed|verified)[^)]*\)/i.test(t) || /\b(?:complete|completed|done)\b/i.test(t)) {
+      return 'done';
+    }
+    if (/\((?:current|in progress|active|wip)[^)]*\)/i.test(t) || /\bcurrent gate\b/i.test(t)) {
+      return 'in_progress';
+    }
+    return 'pending';
+  };
+
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+
+    // Match numbered/bulleted "1. **Milestone 1 (Complete):** description" or "5. **Milestone 5 — Title:**" or "## Milestone 1 ..."
+    const msMatch = /^(?:\d+\.|[-*+]|#{2,3})\s+\*{0,2}(Milestone\s+\d+[^:\r\n]*?)\*{0,2}:\s*(.*)$/i.exec(trimmed)
+      || /^(?:\d+\.|[-*+]|#{2,3})\s+\*{0,2}(Milestone\s+\d+.*?)\*{0,2}\s+[—–-]\s+(.*)$/i.exec(trimmed);
+    if (msMatch) {
+      const msTitle = stripMd(msMatch[1]);
+      const msDesc = stripMd(msMatch[2]);
+      const status = detectStatus(`${msTitle} ${msDesc}`);
+      current = {
+        title: msTitle,
+        status,
+        desc: msDesc,
+        items: [],
+      };
+      milestones.push(current);
+      continue;
+    }
+
+    // Stop capturing sub-bullets on new top-level heading or horizontal rule
+    if (/^#{1,3}\s+/.test(trimmed) || /^---+$/.test(trimmed)) {
+      current = null;
+      continue;
+    }
+
+    // Indented sub-bullets under a Milestone
+    if (current && /^[-*+]\s+(.+)$/.test(trimmed)) {
+      const subText = stripMd(trimmed.replace(/^[-*+]\s+/, ''));
+      if (subText) {
+        current.items.push({
+          title: subText,
+          status: current.status === 'done' ? 'done' : 'pending',
+        });
+      }
+    }
+  }
+
+  if (milestones.length === 0) return null;
+
+  let overallDone = 0;
+  const formattedMilestones = milestones.map((ms, idx) => {
+    const items = ms.items.length > 0
+      ? ms.items
+      : [{ title: ms.desc || ms.title, status: ms.status }];
+    if (ms.status === 'done') overallDone++;
+    const summary = summarizePlanItems(items, {
+      id: `${kind}:${filePath}:ms:${idx}`,
+      index: idx,
+      title: ms.title,
+    });
+    return {
+      ...summary,
+      status: ms.status,
+    };
+  });
+
+  const overallPct = Math.round((overallDone / milestones.length) * 100);
+  return {
+    id: `${kind}:${filePath}`,
+    kind,
+    title: docTitle || basename(filePath),
+    sourceLabel,
+    filePath,
+    mtimeMs,
+    items: formattedMilestones.flatMap((m) => m.items),
+    doneCount: overallDone,
+    inProgressCount: formattedMilestones.filter((m) => m.status === 'in_progress').length,
+    totalCount: milestones.length,
+    pct: overallPct,
+    milestones: formattedMilestones,
+  };
+}
+
+function discoverWorkspacePlanFiles(folder) {
+  const results = [];
+  const seen = new Set();
+  const addCandidate = (full, label) => {
+    const norm = full.toLowerCase();
+    if (seen.has(norm) || !existsSync(full)) return;
+    seen.add(norm);
+    results.push({ full, label });
+  };
+
+  for (const rel of WORKSPACE_PLAN_CANDIDATES) {
+    addCandidate(join(folder, rel), rel.replace(/\\/g, '/'));
+  }
+
+  const scanDirs = [
+    { dir: folder, prefix: '' },
+    { dir: join(folder, '.agents'), prefix: '.agents/' },
+    { dir: join(folder, 'docs'), prefix: 'docs/' },
+  ];
+  for (const { dir, prefix } of scanDirs) {
+    if (!existsSync(dir)) continue;
+    try {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.md')) continue;
+        if (!/(plan|milestone|roadmap|task|todo)/i.test(entry.name)) continue;
+        addCandidate(join(dir, entry.name), `${prefix}${entry.name}`);
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return results;
+}
+
 function discoverProjectPlan(convId, folderPaths, metrics) {
   const sources = [];
   const seenFiles = new Set();
 
   for (const folder of folderPaths) {
     if (!folder || !existsSync(folder)) continue;
-    for (const rel of WORKSPACE_PLAN_CANDIDATES) {
-      const full = join(folder, rel);
+    for (const { full, label } of discoverWorkspacePlanFiles(folder)) {
       const norm = full.toLowerCase();
       if (seenFiles.has(norm)) continue;
       seenFiles.add(norm);
-      const parsed = parseMarkdownChecklist(full, rel.replace(/\\/g, '/'), 'workspace');
+      const parsed = parseMarkdownChecklist(full, label, 'workspace');
       if (parsed) sources.push(parsed);
     }
   }
